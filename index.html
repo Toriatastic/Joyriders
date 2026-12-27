@@ -72,19 +72,20 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #ov li{padding-left:18px;position:relative}
 #ov li::before{content:"";position:absolute;left:0;top:7px;width:9px;height:9px;border-radius:50%;background:var(--pink)}
 #ov button{width:100%;min-height:54px;border-radius:14px;background:var(--pink);color:#fff;font-size:20px;box-shadow:0 5px 0 #a82a56}
-#ov #fresh,#ov #names{background:none;box-shadow:none;color:#5d4a73;font-size:15px;min-height:44px;margin-top:10px}
+#ov #fresh,#ov #names,#ov #steer{background:none;box-shadow:none;color:#5d4a73;font-size:15px;min-height:44px;margin-top:10px}
 </style>
 <div id="ov"><section>
   <h1 id="ot">Joyriders</h1>
   <p id="op">Bother-on-Sea, 1998. Nobody locks their car.</p>
   <ul>
-    <li>Walk up to any car and get in. There are 23 to find, and each drives differently.</li>
+    <li>Walk up to any car and get in. There are 24 to find, and each drives differently.</li>
     <li>Answer a ringing phone box for a job from Auntie Val. Follow the arrow.</li>
     <li>Each finished job raises your multiplier, so everything pays more.</li>
     <li>Cause bother and the police turn up. Outrun them, or visit Dodgy Dave for a respray.</li>
     <li>Spare car? The scrapyard pays cash.</li>
   </ul>
   <button id="go">Play</button>
+  <button id="steer"></button>
   <button id="names"></button>
   <button id="fresh" hidden>Start again from nothing</button>
 </section></div>
@@ -141,6 +142,7 @@ const V={
   cv:{k:'hatch',n:'Citroen 2CV',fake:'Citron Deux',L:.95,W:.47,t:30,mph:71,kg:.6,dr:'F',grip:6.4,tn:.95,tuf:.65,val:350,cols:['#c9d6b5','#a8c4dc','#d42a3c'],d:'29 horsepower and a canvas roof. Reaches 60 eventually, leaning all the way.'},
   robin:{k:'hatch',n:'Reliant Robin',fake:'Defiant Wren',L:.88,W:.47,t:16,mph:85,kg:.45,dr:'R',grip:8,tn:1.1,tuf:.6,val:150,tip:1,cols:['#ffb02e','#5fa8d8','#f2efe6'],d:'Three wheels, plastic body. Corner too hard and over she goes.'},
   gti:{k:'hatch',n:'Peugeot 205 GTI',fake:'Pugnacious 502',L:.92,W:.5,t:7.8,mph:123,kg:.9,dr:'F',grip:8.8,tn:1.25,lift:.5,tuf:.75,val:500,cols:['#d42a3c','#33323c','#f2efe6'],d:'The hot hatch. Brilliant until you lift off mid-corner, when the back overtakes the front.'},
+  r5:{k:'hatch',n:'Renault 5 GT Turbo',fake:'Reynard Cinq Turbo',L:.9,W:.49,t:7.5,mph:125,kg:.83,dr:'F',grip:8.9,tn:1.24,lift:.3,lag:1,tuf:.65,val:550,cols:['#f2efe6','#2456d6','#d42a3c'],d:'Nothing, nothing, nothing, then WHOOSH. Keep your foot in and wait for the turbo.'},
   mondeo:{k:'saloon',n:'Ford Mondeo',fake:'Fjord Mundane',L:1.1,W:.53,t:10.2,mph:121,kg:1.3,dr:'F',grip:8.2,tn:1,tuf:1.1,val:300,d:'Company car, coat hanger in the back. Quietly good at everything.'},
   volvo:{k:'saloon',n:'Volvo 240',fake:'Vole-vo 042',L:1.17,W:.54,t:12,mph:109,kg:1.35,dr:'R',grip:6.6,tn:.86,tail:.15,tuf:2.1,val:350,cols:['#8a2f3a','#d8cfa8','#3a4f7a'],d:'A brick with seatbelts. Steers like a wardrobe and shrugs off collisions.'},
   m3:{k:'saloon',n:'BMW M3',fake:'Beemish 3M',L:1.08,W:.53,t:5.6,mph:155,kg:1.45,dr:'R',grip:9,tn:1.15,tail:.45,tuf:1,val:900,cols:['#e8c42e','#33323c','#2456d6'],d:'Balanced, rapid, and happy to go sideways when you floor it out of a bend.'},
@@ -162,7 +164,7 @@ const DRV={F:'front-wheel drive',R:'rear-wheel drive',A:'four-wheel drive'};
 let real=true;try{real=localStorage.getItem('bos-names')!=='fake'}catch(e){}
 const nm=c=>real?c.n:c.fake;
 const PAINT=['#d42a3c','#2456d6','#f2efe6','#1d8a6a','#ffb02e','#6e4aa8','#5a6472','#e86fa0'];
-const MIX=['polo','polo','fiesta','fiesta','corsa','corsa','mini','cv','robin','gti','mondeo','mondeo','volvo','m3','cossie','scooby','p911','mx5','transit','transit','landy','cab','cab','milk','ice','bus','f355','elise'];
+const MIX=['polo','polo','fiesta','fiesta','corsa','corsa','mini','cv','robin','gti','r5','mini','mondeo','mondeo','volvo','m3','cossie','scooby','p911','mx5','transit','transit','landy','cab','cab','milk','ice','bus','f355','elise'];
 const ofKind=k=>Object.keys(V).filter(m=>V[m].k===k&&!V[m].rare);
 const mk=(k,x,y,a)=>{const mo=V[k]?k:pick(ofKind(k)),v=V[mo];return {mo,...v,x,y,a,vx:0,vy:0,hp:100,col:pick(v.cols||PAINT),st:0,wait:0,skid:0,tl:0,id:R(1e6)}};
 
@@ -274,21 +276,28 @@ function bump(a,b){
         const o=a===P.car?b:b===P.car?a:null;if(o){if(o.cop)trouble(.35);else if(!o.parked)trouble(.14)}}}
   }
 }
+let easy=true;try{easy=localStorage.getItem('bos-steer')!=='sharp'}catch(e){}
+const soft=c=>easy&&c===P.car;
 function drive(c,th,st,brake,dt){
+  // relaxed steering: the wheel turns smoothly instead of snapping to full lock
+  if(soft(c)){const o=c.sw||0,k=Math.abs(st)>Math.abs(o)&&st*o>=0?5.5:11;st=c.sw=o+(st-o)*(1-Math.exp(-k*dt))}
   const f=[Math.cos(c.a),Math.sin(c.a)];let v=c.vx*f[0]+c.vy*f[1],l=-c.vx*f[1]+c.vy*f[0];
-  const off=c.y>51&&c.y<SAND?(c.jeep?1:c.dr==='A'?.9:.7):1,mx=c.max*off,S=Math.abs(st);
+  const off=c.y>51&&c.y<SAND?(c.jeep?1:c.dr==='A'?.9:.7):1,mx=c.max*off*(soft(c)?.92:1),S=Math.abs(st);
   if(c.hp<=0)th=0;
   // three wheels: hold a hard corner at speed and it goes over
   if(c.tip&&c===P.car){if(c.tipT>0){c.tipT-=dt;th=0;st=0;v*=Math.exp(-4*dt)}else{c.tl=S>.7&&v>4.6?c.tl+dt:Math.max(0,c.tl-dt*2);if(c.tl>.5){c.tl=0;c.tipT=1.7;pop(c.x,c.y-.4,'Over she goes!');puff(c.x,c.y,'#fff4dc',12);hurt(c,5)}}}
-  v+=th*c.acc*(th<0&&v>0?1.9:th>0&&v>0?1-.6*(v/mx)**2:1)*dt;if(v>mx)v-=(v-mx)*3*dt;if(v<-3.4)v=-3.4;
+  // old-school turbo: weak at first, then a shove once the boost arrives
+  let pull=c.acc*(soft(c)?.86:1);
+  if(c.lag){const o=c.bo||0;c.bo=th>.5&&v>.5?Math.min(1,o+dt/1.1):Math.max(0,o-dt*2.2);pull*=.5+.95*c.bo**3;if(c===P.car){if(o<1&&c.bo===1){snd(500,1500,.35,'triangle',.05);puff(c.x-f[0]*c.L/2,c.y-f[1]*c.L/2,'#ff8a4c',5,1.5)}if(o>.8&&c.bo<=.8)snd(1600,500,.18,'triangle',.05)}}
+  v+=th*pull*(th<0&&v>0?1.9:th>0&&v>0?1-.6*(v/mx)**2:1)*dt;if(v>mx)v-=(v-mx)*3*dt;if(v<-3.4)v=-3.4;
   if(!th)v*=Math.exp(-.7*dt);if(brake)v-=Math.sign(v)*Math.min(Math.abs(v),7*dt);
-  let gr=c.grip;
-  if(c.tail&&th>.5&&S>.35&&v>2.5)gr*=1-c.tail;
-  if(c.lift&&th<=0&&S>.35&&v>4.5)gr*=1-c.lift;
+  let gr=c.grip*(soft(c)?1.2:1);const ez=soft(c)?.5:1;
+  if(c.tail&&th>.5&&S>.35&&v>2.5)gr*=1-c.tail*ez;
+  if(c.lift&&th<=0&&S>.35&&v>4.5)gr*=1-c.lift*ez;
   if(brake)gr=Math.min(gr*.4,3.2);
   l*=Math.exp(-gr*off*dt);
   const wide=c.dr==='F'&&th>0?1-.3*th*cl((v-5)/5,0,1):1;
-  c.a+=st*(brake?3.9:3.2)*c.tn*wide*cl(v/3.2,-1,1)*(c.L>1.5?.62:1)*dt;
+  c.a+=st*(brake?3.9:3.2)*(soft(c)?.92-.42*cl((v-3)/7,0,1):1)*(soft(c)?1+(c.tn-1)*.6:c.tn)*wide*cl(v/3.2,-1,1)*(c.L>1.5?.62:1)*dt;
   c.vx=f[0]*v-f[1]*l;c.vy=f[1]*v+f[0]*l;c.x+=c.vx*dt;c.y+=c.vy*dt;c.v=v;
   if(Math.abs(l)>1.6&&marks.length<500)for(const s of [-1,1])marks.push([c.x-f[0]*c.L*.35-f[1]*s*c.W*.4,c.y-f[1]*c.L*.35+f[0]*s*c.W*.4,T]);
   if(c.hp<35&&Math.random()<dt*9)parts.push({x:c.x+f[0]*c.L*.4,y:c.y+f[1]*c.L*.4,vx:rnd(-.4,.4),vy:rnd(-.8,0),t:0,l:1,c:c.hp?'#8d8794':'#3c3348',r:rnd(.1,.22)});
@@ -390,14 +399,18 @@ function tick(dt){
   if(c){
     let th=-ky,st=kx,br=braking;
     if(stick&&stick.m>.18){ // stick points where you want to go; the car works out how
-      const e=wrap(stick.a-c.a),v=c.v||0;
+      let to=stick.a;const ax=Math.round(to/(PI/2))*PI/2,near=wrap(to-ax);
+      if(easy&&Math.abs(near)<.3)to=ax+near*Math.abs(near)/.3; // roughly along the road counts as along the road
+      const e=wrap(to-c.a),v=c.v||0;
       if(Math.abs(e)>2.4&&v<2.5)c.rv=Math.max(c.rv||0,.1);
       if(c.rv>0){c.rv=Math.abs(e)<1.3&&c.rv<.2?0:Math.abs(e)>1.3?Math.max(.1,c.rv-dt):c.rv-dt;th=-1;st=v<0?-Math.sign(e):0;c.st=0}
-      else{th=Math.abs(e)>1.9&&v>3?-.6:stick.m;st=cl(e*2.6,-1,1)*(v<-.2?-1:1);
+      else{th=Math.abs(e)>1.9&&v>3?-.6:stick.m*(easy?1-.4*cl(Math.abs(e)/1.4,0,1):1);st=cl(e*(easy?1.9:2.6),-1,1)*(v<-.2?-1:1);
         if(Math.abs(v)<.5){if((c.st+=dt)>.45){c.rv=.55;c.st=0}}else c.st=0} // nose against a wall: back out by itself
     }else c.rv=0;
     if(br&&stick&&stick.m>.18)th=0;
     if(th<0&&(c.v||0)<0&&!stick)st=kx;
+    // keyboard: straighten up gently once the steering is let go
+    if(easy&&!stick&&!kx&&(c.v||0)>1.5){const n=wrap(Math.round(c.a/(PI/2))*PI/2-c.a);if(Math.abs(n)<.3)st=cl(n*1.6,-.4,.4)}
     drive(c,th,st,br,dt);walls(c);P.x=c.x;P.y=c.y;P.a=c.a;
     // yards
     const v=spd(c);
@@ -558,6 +571,8 @@ function reset(){
   P={x:PL.bingo.x,y:PL.bingo.y-1,a:-PI/2,car:null,k:0,col:'#ff7a1a',sk:SKIN[0]};cars=[];peds=[];props=[];parts=[];pops=[];marks=[];J=null;heat=0;cam.x=P.x;cam.y=P.y;cam.r=9;
   for(const [x,y,a] of LOTS)if(Math.random()<.75){const c=mk(pick(MIX.filter(m=>!['bus','milk','ice'].includes(m))),x,y,a);c.parked=c.lot=1;cars.push(c)}
   const c=mk('polo',P.x+1.6,PL.bingo.y,0);c.col='#ffb02e';c.parked=1;cars.push(c);
+  // always waiting on the prom
+  for(const [m,x] of [['mini',27.3],['r5',29.6]]){const o=mk(m,x,50.5,0);o.parked=o.lot=1;cars.push(o)}
   for(let j=0;j<BY;j++)for(let i=0;i<BX;i++)for(let n=0;n<2;n++){const s=R(4),t=rnd(1,5),x=i*8+2,y=j*8+2,p=[[x+t,y+.35],[x+5.65,y+t],[x+t,y+5.65],[x+.35,y+t]][s];props.push({x:p[0],y:p[1],k:pick(['bin','bin','stall'])})}
   for(let n=0;n<14;n++)traffic(true);
   for(let n=0;n<40&&peds.length<20;n++){const b=[R(BX),R(BY)],i=R(4),[x,y]=ring(b,i);if(hyp(x-P.x,y-P.y)<16)addPed(x,y,{b,i:(i+1)%4,dir:pick([1,-1])})}
@@ -565,7 +580,8 @@ function reset(){
 }
 function pause(){if(mode!=='play')return;mode='pause';stick=null;keys={};braking=false;if(ac){engG.gain.value=0;sirG.gain.value=0}save();$('ot').textContent='Paused';$('op').textContent=P.car?nm(P.car)+': '+P.car.d:'Tea break.';$('go').textContent='Carry on';$('fresh').hidden=false;$('ov').className='p';$('ov').hidden=false}
 function play(){wake();if(mode==='menu')reset();mode='play';$('ov').hidden=true;$('go').blur()}
-const names=()=>{$('names').textContent='Car names: '+(real?'real makes':'made up')};names();$('names').onclick=()=>{real=!real;names();try{localStorage.setItem('bos-names',real?'real':'fake')}catch(e){}};
+const names=()=>{$('names').textContent='Car names: '+(real?'real makes':'made up')};names();const steerT=()=>{$('steer').textContent='Steering: '+(easy?'relaxed':'sharp')};steerT();$('steer').onclick=()=>{easy=!easy;steerT();try{localStorage.setItem('bos-steer',easy?'easy':'sharp')}catch(e){}};
+$('names').onclick=()=>{real=!real;names();try{localStorage.setItem('bos-names',real?'real':'fake')}catch(e){}};
 $('go').onclick=play;$('pau').onclick=pause;
 $('fresh').onclick=()=>{cash=0;jobN=0;chap=0;mult=1;save();mode='menu';play()};
 function icon(){$('snd').innerHTML='<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="'+(mute?'M17 9l5 6M22 9l-5 6':'M17 9q3 3 0 6M20 6q5 6 0 12')+'"/></svg>'}
